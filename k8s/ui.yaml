@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: oncoscan-ui }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: oncoscan-ui } }
+  template:
+    metadata: { labels: { app: oncoscan-ui } }
+    spec:
+      containers:
+      - name: ui
+        image: UI_IMAGE_PLACEHOLDER
+        ports: [{ containerPort: 8501 }]
+        env:
+        - { name: API_URL, value: "http://oncoscan-api" }
+        resources:
+          requests: { cpu: "250m", memory: 512Mi }
+          limits: { cpu: "500m", memory: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: oncoscan-ui }
+spec:
+  type: LoadBalancer
+  selector: { app: oncoscan-ui }
+  ports: [{ port: 80, targetPort: 8501 }]

@@ -1,0 +1,15 @@
+torch
+torchvision
+fastapi
+uvicorn[standard]
+python-multipart
+pillow
+numpy
+grad-cam
+opencv-python-headless
+scikit-learn
+seaborn
+matplotlib
+streamlit
+requests
+google-cloud-storage

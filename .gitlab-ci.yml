@@ -1,0 +1,50 @@
+stages: [test, build, deploy]
+
+variables:
+  REGION: asia-south1
+  REPO: $REGION-docker.pkg.dev/$GCP_PROJECT/oncoscan
+  API_IMAGE: $REPO/api:$CI_COMMIT_SHORT_SHA
+  UI_IMAGE: $REPO/ui:$CI_COMMIT_SHORT_SHA
+
+test:
+  stage: test
+  image: python:3.11-slim
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends libglib2.0-0
+    - pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+    - pip install -r requirements-dev.txt
+  script:
+    - pytest tests/ -v
+
+build:
+  stage: build
+  image: docker:27
+  services: [docker:27-dind]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - echo "$GCP_SA_KEY" | docker login -u _json_key --password-stdin https://$REGION-docker.pkg.dev
+    - docker build -t $API_IMAGE .
+    - docker build -f Dockerfile.ui -t $UI_IMAGE .
+    - docker push $API_IMAGE
+    - docker push $UI_IMAGE
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+deploy:
+  stage: deploy
+  image: google/cloud-sdk:slim
+  script:
+    - apt-get update -qq && apt-get install -y -qq kubectl google-cloud-cli-gke-gcloud-auth-plugin
+    - printf '%s' "$GCP_SA_KEY" > /tmp/key.json
+    - gcloud auth activate-service-account --key-file=/tmp/key.json
+    - gcloud container clusters get-credentials oncoscan-cluster --region $REGION --project $GCP_PROJECT
+    - sed -i "s|IMAGE_PLACEHOLDER|$API_IMAGE|" k8s/deployment.yaml
+    - sed -i "s|UI_IMAGE_PLACEHOLDER|$UI_IMAGE|" k8s/ui.yaml
+    - kubectl apply -f k8s/
+    - kubectl rollout status deployment/oncoscan-api --timeout=300s
+    - kubectl rollout status deployment/oncoscan-ui --timeout=300s
+    - kubectl get services
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"

@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: oncoscan-api }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: oncoscan-api } }
+  template:
+    metadata: { labels: { app: oncoscan-api } }
+    spec:
+      serviceAccountName: oncoscan-sa   # bound to a GSA with storage.objectViewer via Workload Identity
+      containers:
+      - name: api
+        image: IMAGE_PLACEHOLDER
+        ports: [{ containerPort: 8000 }]
+        env:
+        - { name: MODEL_GCS_URI, value: "gs://YOUR_BUCKET/oncoscan/v1" }
+        resources:
+          requests: { cpu: "1", memory: 2Gi }
+          limits: { cpu: "2", memory: 4Gi }
+        readinessProbe:
+          httpGet: { path: /health, port: 8000 }
+          initialDelaySeconds: 30
+        livenessProbe:
+          httpGet: { path: /health, port: 8000 }
+          initialDelaySeconds: 60
+---
+apiVersion: v1
+kind: Service
+metadata: { name: oncoscan-api }
+spec:
+  type: LoadBalancer
+  selector: { app: oncoscan-api }
+  ports: [{ port: 80, targetPort: 8000 }]
